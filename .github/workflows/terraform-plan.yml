@@ -1,0 +1,118 @@
+name: Terraform plan
+
+# Runs on every pull request that touches the infrastructure code.
+# It changes nothing in Azure: it shows what merging would change.
+on:
+  pull_request:
+    paths:
+      - infra/**
+      - modules/**
+      - bootstrap/**
+      - .github/workflows/terraform-plan.yml
+
+# No permissions by default. Each job asks only for what it needs.
+permissions: {}
+
+concurrency:
+  group: terraform-plan-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  TERRAFORM_VERSION: 1.17.3
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  # How Terraform signs in to Azure: OIDC, as the pipeline identity.
+  # These are IDs, not passwords, which is why they are variables and not secrets.
+  ARM_USE_OIDC: "true"
+  ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  TFSTATE_STORAGE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
+
+jobs:
+  check:
+    name: Format and validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: Check formatting
+        run: terraform fmt -check -recursive
+
+      # -backend=false: validate needs the providers, not the state.
+      - name: Validate both stacks
+        run: |
+          for stack in bootstrap infra; do
+            terraform -chdir="$stack" init -backend=false
+            terraform -chdir="$stack" validate
+          done
+
+  plan:
+    name: Plan ${{ matrix.environment }}
+    needs: [check]
+    # Skipped until the repository variables exist, and for pull requests from forks.
+    if: ${{ vars.AZURE_CLIENT_ID != '' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # lets the job ask GitHub for an OIDC token
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [uat, prod]
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: infra
+
+    env:
+      ENVIRONMENT: ${{ matrix.environment }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      # Same code for every environment; only the state file name changes.
+      - name: Init
+        run: |
+          terraform init \
+            -backend-config="storage_account_name=${TFSTATE_STORAGE_ACCOUNT}" \
+            -backend-config="key=${ENVIRONMENT}.tfstate"
+
+      - name: Plan
+        run: |
+          terraform plan -no-color -lock-timeout=60s \
+            -var-file="environments/${ENVIRONMENT}.tfvars" \
+            -out=tfplan
+
+      - name: Add the plan to the run summary
+        run: |
+          {
+            echo "### Plan for ${ENVIRONMENT}"
+            echo
+            echo '```'
+            terraform show -no-color tfplan
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

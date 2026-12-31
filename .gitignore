@@ -1,0 +1,13 @@
+# Local Terraform working files
+.terraform/
+*.tfplan
+tfplan
+crash.log
+crash.*.log
+
+# State never goes in git: it can contain secrets (see README, "State")
+*.tfstate
+*.tfstate.*
+
+# Your own IDs for the bootstrap stack
+bootstrap/terraform.tfvars

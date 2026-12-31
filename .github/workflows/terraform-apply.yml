@@ -1,0 +1,119 @@
+name: Terraform apply
+
+# Runs when infrastructure code is merged to main: uat first, then prod.
+# The prod job waits for approval if the prod environment has a required reviewer.
+on:
+  push:
+    branches: [main]
+    paths:
+      - infra/**
+      - modules/**
+      - .github/workflows/terraform-apply.yml
+  workflow_dispatch:
+
+permissions: {}
+
+# One apply at a time, and never cancel one that is part-way through.
+concurrency:
+  group: terraform-apply
+  cancel-in-progress: false
+
+env:
+  TERRAFORM_VERSION: 1.17.3
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  ARM_USE_OIDC: "true"
+  ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  TFSTATE_STORAGE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
+
+jobs:
+  uat:
+    name: Apply uat
+    # Skipped until the repository variables exist. Only ever runs from main.
+    if: ${{ vars.AZURE_CLIENT_ID != '' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: uat
+      url: ${{ steps.apply.outputs.site_url }}
+    permissions:
+      id-token: write
+      contents: read
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: infra
+
+    env:
+      ENVIRONMENT: uat
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: Init
+        run: |
+          terraform init \
+            -backend-config="storage_account_name=${TFSTATE_STORAGE_ACCOUNT}" \
+            -backend-config="key=${ENVIRONMENT}.tfstate"
+
+      - name: Apply
+        id: apply
+        run: |
+          terraform apply -auto-approve -no-color -lock-timeout=120s \
+            -var-file="environments/${ENVIRONMENT}.tfvars"
+          echo "site_url=$(terraform output -raw site_url)" >> "$GITHUB_OUTPUT"
+
+  prod:
+    name: Apply prod
+    needs: [uat]
+    runs-on: ubuntu-latest
+    environment:
+      name: prod
+      url: ${{ steps.apply.outputs.site_url }}
+    permissions:
+      id-token: write
+      contents: read
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: infra
+
+    env:
+      ENVIRONMENT: prod
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: Init
+        run: |
+          terraform init \
+            -backend-config="storage_account_name=${TFSTATE_STORAGE_ACCOUNT}" \
+            -backend-config="key=${ENVIRONMENT}.tfstate"
+
+      - name: Apply
+        id: apply
+        run: |
+          terraform apply -auto-approve -no-color -lock-timeout=120s \
+            -var-file="environments/${ENVIRONMENT}.tfvars"
+          echo "site_url=$(terraform output -raw site_url)" >> "$GITHUB_OUTPUT"
