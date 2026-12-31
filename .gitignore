@@ -5,7 +5,7 @@ tfplan
 crash.log
 crash.*.log
 
-# State never goes in git: it can contain secrets (see README, "State")
+# State never goes in git: it can contain secrets
 *.tfstate
 *.tfstate.*
 
