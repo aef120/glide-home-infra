@@ -102,3 +102,46 @@ resource "azurerm_role_assignment" "you_state" {
   role_definition_name = "Storage Blob Data Contributor"
   principal_id         = data.azurerm_client_config.current.object_id
 }
+
+# The app repository deploys the site content as its own identity.
+resource "azurerm_user_assigned_identity" "site" {
+  name                = "id-${var.project}-site"
+  resource_group_name = azurerm_resource_group.platform.name
+  location            = azurerm_resource_group.platform.location
+  tags                = local.tags
+}
+
+resource "azurerm_federated_identity_credential" "site" {
+  for_each = {
+    "pull-request" = "pull_request"
+    "main"         = "ref:refs/heads/main"
+  }
+
+  name                      = "github-${each.key}"
+  user_assigned_identity_id = azurerm_user_assigned_identity.site.id
+  issuer                    = "https://token.actions.githubusercontent.com"
+  audience                  = ["api://AzureADTokenExchange"]
+  subject                   = "repo:${var.github_owner}@${var.github_owner_id}/${var.site_repo}@${var.site_repo_id}:${each.value}"
+}
+
+resource "azurerm_role_definition" "site" {
+  name              = "${var.project}-site-deployer"
+  scope             = "/subscriptions/${var.subscription_id}"
+  assignable_scopes = [for rg in azurerm_resource_group.env : rg.id]
+
+  permissions {
+    actions = [
+      "Microsoft.Web/staticSites/read",
+      "Microsoft.Web/staticSites/listSecrets/action",
+    ]
+  }
+}
+
+resource "azurerm_role_assignment" "site" {
+  for_each = azurerm_resource_group.env
+
+  scope              = each.value.id
+  role_definition_id = azurerm_role_definition.site.role_definition_resource_id
+  principal_id       = azurerm_user_assigned_identity.site.principal_id
+  principal_type     = "ServicePrincipal"
+}

@@ -29,6 +29,17 @@ variable "github_repo_id" {
   type        = number
 }
 
+variable "site_repo" {
+  description = "The name of the GitHub repository that holds the site."
+  type        = string
+  default     = "glide-home"
+}
+
+variable "site_repo_id" {
+  description = "Numeric ID of the site repository."
+  type        = number
+}
+
 variable "project" {
   description = "Short name used in every resource name."
   type        = string

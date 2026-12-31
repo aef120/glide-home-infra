@@ -7,3 +7,4 @@ github_owner    = "your-github-username"
 github_repo     = "glide-home-infra"
 github_owner_id = 0 # owner.id at https://api.github.com/repos/OWNER/REPO
 github_repo_id  = 0 # id      at https://api.github.com/repos/OWNER/REPO
+site_repo_id    = 0 # id of the glide-home repository

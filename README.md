@@ -2,13 +2,13 @@
 
 Terraform for the [Glide Home](https://glidehome.app) website on Azure. Two environments, `uat` and `prod`, are built from the same module and deployed by GitHub Actions.
 
-Each environment is one Azure Static Web App on the Free plan, in its own resource group. No site content is deployed to them yet; the live site is still on Netlify.
+Each environment is one Azure Static Web App on the Free plan, in its own resource group. The `glide-home` repo deploys the site to them: `uat` shows the latest pull request that touches the site, and `prod` is a standby copy of `main`. The live site is on Netlify.
 
 ## Layout
 
 | Path | What it holds |
 |---|---|
-| `bootstrap/` | The storage account for state, the resource groups, and the identity GitHub deploys with. Applied by hand. |
+| `bootstrap/` | The storage account for state, the resource groups, and the identities GitHub deploys with: one for this repo, one for `glide-home`. Applied by hand. |
 | `modules/environment/` | What one environment contains: the Static Web App and an optional API host (`enable_api`, off by default). |
 | `infra/` | Calls the module, with one `.tfvars` file per environment. Applied by the pipeline. |
 
