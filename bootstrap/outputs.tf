@@ -8,6 +8,11 @@ output "github_variables" {
   }
 }
 
+output "site_client_id" {
+  description = "AZURE_CLIENT_ID for the site repository."
+  value       = azurerm_user_assigned_identity.site.client_id
+}
+
 output "trusted_github_subjects" {
   description = "The token subjects Azure will accept. If a sign-in fails, compare the subject in the error with this list."
   value       = local.federated_subjects
