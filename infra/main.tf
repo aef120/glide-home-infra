@@ -9,8 +9,7 @@ locals {
   )
 }
 
-# The resource group already exists: the bootstrap stack made one per environment.
-# A data block reads something Terraform did not create here. It never changes it.
+# Created by bootstrap.
 data "azurerm_resource_group" "env" {
   name = "rg-${var.project}-${var.environment}"
 }

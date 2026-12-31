@@ -1,7 +1,5 @@
 name: Terraform apply
 
-# Runs when infrastructure code is merged to main: uat first, then prod.
-# The prod job waits for approval if the prod environment has a required reviewer.
 on:
   push:
     branches: [main]
@@ -13,7 +11,6 @@ on:
 
 permissions: {}
 
-# One apply at a time, and never cancel one that is part-way through.
 concurrency:
   group: terraform-apply
   cancel-in-progress: false
@@ -31,7 +28,6 @@ env:
 jobs:
   uat:
     name: Apply uat
-    # Skipped until the repository variables exist. Only ever runs from main.
     if: ${{ vars.AZURE_CLIENT_ID != '' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     environment:
